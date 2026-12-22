@@ -225,18 +225,18 @@ function buildBoardTiles() {
       tile.userData.square = i;
       const b = SQUARE_BUILDINGS[name];
       tile.userData.label = b ? b.label : null;
-      if (STOLPERSTEINE.includes(name)) {
-        const stone = makeStolperstein();
-        stone.position.set(p.x - corner, BOARD_TOP + 0.014, p.z - corner);
-        scene.add(stone);
-        tile.userData.label = (tile.userData.label ? tile.userData.label + ' · ' : '') + 'Stolperstein';
-      }
       const corner = ((f + r) % 2 === 0) ? 0.37 : -0.37;
       const replica = buildBuilding(b ? b.kind : 'city', i);
       const bb = new THREE.Box3().setFromObject(replica);
       const size = bb.getSize(new THREE.Vector3());
       replica.scale.setScalar(0.92 / Math.max(size.x, size.z, 0.001));
       replica.position.set(p.x, BOARD_TOP, p.z);
+      if (STOLPERSTEINE.includes(name)) {
+        const stone = makeStolperstein();
+        stone.position.set(p.x - corner * 0.8, BOARD_TOP + 0.014, p.z - corner * 0.8);
+        scene.add(stone);
+        tile.userData.label = (tile.userData.label ? tile.userData.label + ' · ' : '') + 'Stolperstein';
+      }
       scene.add(replica);
       scene.add(tile);
       tiles.push(tile);
