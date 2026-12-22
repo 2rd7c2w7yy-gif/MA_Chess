@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Game, squareName } from './chess.js';
 import { bestMove } from './ai.js';
+import { SQUARE_BUILDINGS, buildBuilding, buildPerimeterLandmark, makeLabelSprite } from './landmarks.js';
 
 const BOARD_TOP = 0.35;
 const LETTERS = 'ABCDEFGH';
@@ -15,6 +16,8 @@ let selected = null;
 let legalForSelected = [];
 let busy = false;
 let tweens = [];
+let tiles = [];
+let mouseNdc = null;
 let capturedByWhite = [];
 let capturedByBlack = [];
 let moveLog = [];
@@ -47,23 +50,6 @@ function makeTextTexture(text, { size = 256, bg, fg, sub = null, subFg = null } 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  return tex;
-}
-
-function makeWindowTexture() {
-  const c = document.createElement('canvas');
-  c.width = 128; c.height = 256;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#2c3644';
-  ctx.fillRect(0, 0, 128, 256);
-  for (let y = 12; y < 244; y += 28) {
-    for (let x = 12; x < 116; x += 26) {
-      ctx.fillStyle = Math.random() < 0.45 ? '#e8c96a' : '#1a2230';
-      ctx.fillRect(x, y, 16, 18);
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -140,7 +126,17 @@ function buildBoardTiles() {
       tile.receiveShadow = true;
       tile.castShadow = true;
       tile.userData.square = i;
+      const b = SQUARE_BUILDINGS[name];
+      tile.userData.label = b ? b.label : null;
+      const corner = ((f + r) % 2 === 0) ? 0.375 : -0.375;
+      const replica = buildBuilding(b ? b.kind : 'city', i);
+      const bb = new THREE.Box3().setFromObject(replica);
+      const size = bb.getSize(new THREE.Vector3());
+      replica.scale.setScalar(0.19 / Math.max(size.x, size.z, 0.001));
+      replica.position.set(p.x + corner, BOARD_TOP, p.z + corner);
+      scene.add(replica);
       scene.add(tile);
+      tiles.push(tile);
     }
   }
 }
@@ -175,51 +171,22 @@ function buildEdgeLabels() {
 }
 
 function buildLandmarks() {
-  const sand = new THREE.MeshStandardMaterial({ color: 0xd9b98a, roughness: 0.7 });
-  const sandDark = new THREE.MeshStandardMaterial({ color: 0xb08d5f, roughness: 0.75 });
-  const gold = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.8, roughness: 0.3 });
-
-  const tower = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.15, 3.4, 20), sand);
-  base.position.y = 1.7;
-  const balcony = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.25, 20), sandDark);
-  balcony.position.y = 3.5;
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.9, 1.6, 20), sand);
-  shaft.position.y = 4.3;
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.95, 1.3, 20), sandDark);
-  roof.position.y = 5.75;
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), gold);
-  ball.position.y = 6.55;
-  for (const m of [base, balcony, shaft, roof]) { m.castShadow = true; m.receiveShadow = true; }
-  tower.add(base, balcony, shaft, roof, ball);
-  tower.position.set(-6.2, -0.5, 6.2);
-  scene.add(tower);
-
-  const ob = new THREE.Group();
-  const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3.2, 0.5), new THREE.MeshStandardMaterial({ color: 0xcfc4a8, roughness: 0.8 }));
-  pillar.position.y = 1.6;
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.8, 4), pillar.material);
-  tip.position.y = 3.6;
-  pillar.castShadow = tip.castShadow = true;
-  ob.add(pillar, tip);
-  ob.position.set(6.2, -0.5, -6.2);
-  scene.add(ob);
-
-  const winTex = makeWindowTexture();
   const spots = [
-    [-6.4, -1.5, 2.4, 2.0, 2.0], [-6.0, 2.8, 1.8, 3.0, 1.6], [6.4, 1.8, 2.2, 2.6, 1.8],
-    [5.8, -3.4, 1.6, 2.2, 2.2], [-2.8, -6.6, 2.6, 1.8, 1.8], [2.6, 6.6, 2.0, 2.4, 2.0],
-    [7.0, 4.6, 1.8, 1.6, 2.4], [-7.0, -5.2, 2.0, 2.8, 1.6],
+    ['wasserturm', -6.4, 6.4, 6.8, 1.0],
+    ['rosengarten', 6.6, 6.2, 3.2, 0.75],
+    ['bahnhof', -6.8, -5.8, 3.4, 0.8],
+    ['kirche', 6.8, -6.2, 4.6, 1.0],
+    ['moschee', 0.5, 7.6, 4.4, 1.0],
   ];
-  for (const [x, z, w, h, d] of spots) {
-    const b = new THREE.Mesh(
-      new THREE.BoxGeometry(w, h, d),
-      new THREE.MeshStandardMaterial({ map: winTex, roughness: 0.9 })
-    );
-    b.position.set(x, -0.5 + h / 2, z);
-    b.castShadow = true;
-    b.receiveShadow = true;
-    scene.add(b);
+  for (const [name, x, z, labelY, s] of spots) {
+    const lm = buildPerimeterLandmark(name);
+    if (!lm) continue;
+    lm.group.scale.setScalar(s);
+    lm.group.position.set(x, -0.5, z);
+    scene.add(lm.group);
+    const label = makeLabelSprite(lm.label);
+    label.position.set(x, labelY, z);
+    scene.add(label);
   }
 
   const signTex = makeTextTexture('MANNHEIM · QUADRATE', { size: 512, bg: '#101820', fg: '#e8c96a' });
@@ -594,6 +561,13 @@ function init() {
   updateStatus();
 
   renderer.domElement.addEventListener('pointerdown', onPointerDown);
+  renderer.domElement.addEventListener('pointermove', (ev) => {
+    const rect = renderer.domElement.getBoundingClientRect();
+    mouseNdc = new THREE.Vector2(
+      ((ev.clientX - rect.left) / rect.width) * 2 - 1,
+      -((ev.clientY - rect.top) / rect.height) * 2 + 1
+    );
+  });
   document.getElementById('newgame').addEventListener('click', newGame);
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
@@ -601,8 +575,21 @@ function init() {
     renderer.setSize(innerWidth, innerHeight);
   });
 
+  const tileInfo = document.getElementById('tileinfo');
+  const ray = new THREE.Raycaster();
   renderer.setAnimationLoop(() => {
     controls.update();
+    if (mouseNdc) {
+      ray.setFromCamera(mouseNdc, camera);
+      const hit = ray.intersectObjects(tiles, false)[0];
+      if (hit) {
+        const i = hit.object.userData.square;
+        const name = squareName(i);
+        tileInfo.textContent = hit.object.userData.label ? `${name} – ${hit.object.userData.label}` : name;
+      } else {
+        tileInfo.textContent = '';
+      }
+    }
     const dt = 1 / 60;
     tweens = tweens.filter(tw => {
       tw.t += dt;
