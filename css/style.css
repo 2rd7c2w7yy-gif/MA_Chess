@@ -60,6 +60,13 @@ html, body {
   color: #7ce8b2;
 }
 
+#tileinfo {
+  font-size: 14px;
+  color: #e8c96a;
+  min-width: 220px;
+  font-style: italic;
+}
+
 #status.ended {
   background: rgba(232, 201, 106, 0.14);
   border-color: rgba(232, 201, 106, 0.6);
