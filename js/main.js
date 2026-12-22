@@ -128,8 +128,11 @@ function buildBoardTiles() {
       tile.userData.square = i;
       const b = SQUARE_BUILDINGS[name];
       tile.userData.label = b ? b.label : null;
-      const corner = ((f + r) % 2 === 0) ? 0.27 : -0.27;
+      const corner = ((f + r) % 2 === 0) ? 0.375 : -0.375;
       const replica = buildBuilding(b ? b.kind : 'city', i);
+      const bb = new THREE.Box3().setFromObject(replica);
+      const size = bb.getSize(new THREE.Vector3());
+      replica.scale.setScalar(0.19 / Math.max(size.x, size.z, 0.001));
       replica.position.set(p.x + corner, BOARD_TOP, p.z + corner);
       scene.add(replica);
       scene.add(tile);
@@ -169,15 +172,16 @@ function buildEdgeLabels() {
 
 function buildLandmarks() {
   const spots = [
-    ['wasserturm', -6.4, 6.4, 6.8],
-    ['rosengarten', 6.6, 6.2, 3.4],
-    ['bahnhof', -6.8, -5.8, 3.6],
-    ['kirche', 6.8, -6.2, 4.6],
-    ['moschee', 0.5, 7.6, 4.4],
+    ['wasserturm', -6.4, 6.4, 6.8, 1.0],
+    ['rosengarten', 6.6, 6.2, 3.2, 0.75],
+    ['bahnhof', -6.8, -5.8, 3.4, 0.8],
+    ['kirche', 6.8, -6.2, 4.6, 1.0],
+    ['moschee', 0.5, 7.6, 4.4, 1.0],
   ];
-  for (const [name, x, z, labelY] of spots) {
+  for (const [name, x, z, labelY, s] of spots) {
     const lm = buildPerimeterLandmark(name);
     if (!lm) continue;
+    lm.group.scale.setScalar(s);
     lm.group.position.set(x, -0.5, z);
     scene.add(lm.group);
     const label = makeLabelSprite(lm.label);
