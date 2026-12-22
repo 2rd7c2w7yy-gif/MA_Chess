@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Game, squareName } from './chess.js';
 import { bestMove } from './ai.js';
-import { SQUARE_BUILDINGS, buildBuilding, buildPerimeterLandmark, makeLabelSprite } from './landmarks.js';
+import { SQUARE_BUILDINGS, STOLPERSTEINE, buildBuilding, buildPerimeterLandmark, makePlaque, makeStolperstein } from './landmarks.js';
 
 const BOARD_TOP = 0.35;
 const LETTERS = 'ABCDEFGH';
@@ -225,12 +225,18 @@ function buildBoardTiles() {
       tile.userData.square = i;
       const b = SQUARE_BUILDINGS[name];
       tile.userData.label = b ? b.label : null;
+      if (STOLPERSTEINE.includes(name)) {
+        const stone = makeStolperstein();
+        stone.position.set(p.x - corner, BOARD_TOP + 0.014, p.z - corner);
+        scene.add(stone);
+        tile.userData.label = (tile.userData.label ? tile.userData.label + ' · ' : '') + 'Stolperstein';
+      }
       const corner = ((f + r) % 2 === 0) ? 0.37 : -0.37;
       const replica = buildBuilding(b ? b.kind : 'city', i);
       const bb = new THREE.Box3().setFromObject(replica);
       const size = bb.getSize(new THREE.Vector3());
-      replica.scale.setScalar(0.23 / Math.max(size.x, size.z, 0.001));
-      replica.position.set(p.x + corner, BOARD_TOP, p.z + corner);
+      replica.scale.setScalar(0.92 / Math.max(size.x, size.z, 0.001));
+      replica.position.set(p.x, BOARD_TOP, p.z);
       scene.add(replica);
       scene.add(tile);
       tiles.push(tile);
@@ -281,9 +287,11 @@ function buildLandmarks() {
     lm.group.scale.setScalar(s);
     lm.group.position.set(x, -0.5, z);
     scene.add(lm.group);
-    const label = makeLabelSprite(lm.label);
-    label.position.set(x, labelY, z);
-    scene.add(label);
+    const plaque = makePlaque(lm.label);
+    const len = Math.hypot(x, z) || 1;
+    plaque.position.set((x / len) * (len - 2.6), -0.46, (z / len) * (len - 2.6));
+    plaque.rotation.y = Math.atan2(-x, -z);
+    scene.add(plaque);
   }
 
   const signTex = makeTextTexture('MANNHEIM · QUADRATE', { size: 512, bg: '#101820', fg: '#e8c96a' });
