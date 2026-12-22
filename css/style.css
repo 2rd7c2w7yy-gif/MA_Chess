@@ -1,0 +1,178 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  background: #0d1218;
+  color: #e6ecf3;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+}
+
+#hud {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 14px 22px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+  background: linear-gradient(180deg, rgba(10, 14, 20, 0.92), rgba(10, 14, 20, 0.55) 80%, transparent);
+  pointer-events: none;
+  z-index: 10;
+}
+
+#hud > * {
+  pointer-events: auto;
+}
+
+#hud h1 {
+  font-family: Georgia, serif;
+  font-size: 22px;
+  letter-spacing: 0.5px;
+  color: #e8c96a;
+}
+
+#hud h1 span {
+  font-size: 13px;
+  color: #9fb2c8;
+  font-weight: normal;
+  font-style: italic;
+}
+
+#status {
+  font-size: 15px;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(57, 217, 138, 0.12);
+  border: 1px solid rgba(57, 217, 138, 0.45);
+  color: #7ce8b2;
+}
+
+#status.ended {
+  background: rgba(232, 201, 106, 0.14);
+  border-color: rgba(232, 201, 106, 0.6);
+  color: #e8c96a;
+}
+
+.controls {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+button, select {
+  background: #1c2634;
+  color: #e6ecf3;
+  border: 1px solid #33445c;
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+button:hover, select:hover {
+  background: #263449;
+}
+
+.controls label {
+  font-size: 13px;
+  color: #9fb2c8;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.captured {
+  display: flex;
+  gap: 18px;
+  font-size: 13px;
+  color: #9fb2c8;
+}
+
+.captured b {
+  font-size: 17px;
+  letter-spacing: 2px;
+}
+
+#sidebar {
+  position: fixed;
+  top: 110px;
+  right: 16px;
+  width: 210px;
+  max-height: calc(100% - 150px);
+  display: flex;
+  flex-direction: column;
+  background: rgba(16, 22, 30, 0.85);
+  border: 1px solid #263449;
+  border-radius: 12px;
+  padding: 12px 14px;
+  z-index: 10;
+  backdrop-filter: blur(6px);
+}
+
+#sidebar h2 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #e8c96a;
+  margin-bottom: 8px;
+}
+
+#movelog {
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.7;
+  padding-left: 20px;
+  color: #c6d2e0;
+}
+
+#promo {
+  position: fixed;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 8, 12, 0.6);
+  z-index: 20;
+}
+
+#promo.visible {
+  display: flex;
+}
+
+.promo-box {
+  background: #141c28;
+  border: 1px solid #33445c;
+  border-radius: 14px;
+  padding: 20px 26px;
+  text-align: center;
+}
+
+.promo-box p {
+  margin-bottom: 12px;
+  color: #9fb2c8;
+}
+
+.promo-btns {
+  display: flex;
+  gap: 10px;
+}
+
+.promo-btns button {
+  font-size: 30px;
+  width: 58px;
+  height: 58px;
+  line-height: 1;
+}

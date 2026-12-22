@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mannheim Schach – Die Quadrate-Edition</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+
+  <header id="hud">
+    <h1>Mannheim Schach <span>· Die Quadrate-Edition</span></h1>
+    <div id="status">Du bist am Zug (Weiß)</div>
+    <div class="controls">
+      <button id="newgame">Neues Spiel</button>
+      <label>
+        Schwierigkeit
+        <select id="difficulty">
+          <option value="1">Einfach</option>
+          <option value="2" selected>Mittel</option>
+          <option value="3">Schwer</option>
+        </select>
+      </label>
+    </div>
+    <div class="captured">
+      <span> Geschlagen (Weiß): <b id="captured-white"></b></span>
+      <span> Geschlagen (Schwarz): <b id="captured-black"></b></span>
+    </div>
+  </header>
+
+  <aside id="sidebar">
+    <h2>Züge (Quadrate)</h2>
+    <ol id="movelog"></ol>
+  </aside>
+
+  <div id="promo">
+    <div class="promo-box">
+      <p>Umwandlung in:</p>
+      <div class="promo-btns">
+        <button data-piece="q">♛</button>
+        <button data-piece="r">♜</button>
+        <button data-piece="b">♝</button>
+        <button data-piece="n">♞</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
