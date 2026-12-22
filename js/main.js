@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Game, squareName } from './chess.js';
 import { bestMove } from './ai.js';
 import { SQUARE_BUILDINGS, buildBuilding, buildPerimeterLandmark, makeLabelSprite } from './landmarks.js';
@@ -8,7 +13,7 @@ const BOARD_TOP = 0.35;
 const LETTERS = 'ABCDEFGH';
 const GLYPHS = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
 
-let scene, camera, renderer, controls;
+let scene, camera, renderer, controls, composer;
 let game = new Game();
 let piecesGroup, dotsGroup;
 let pieceMeshes = new Map();
@@ -53,26 +58,123 @@ function makeTextTexture(text, { size = 256, bg, fg, sub = null, subFg = null } 
   return tex;
 }
 
+function makeStoneTileTexture(name, light) {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const base = light ? '#e6dcc4' : '#42536a';
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, size, size);
+  const slabs = 4, cell = size / slabs;
+  for (let r = 0; r < slabs; r++) {
+    for (let f = 0; f < slabs; f++) {
+      const off = (r + f) % 2 ? 0.5 : 0;
+      const v = (Math.sin(r * 12.9898 + f * 78.233) * 43758.5453) % 1;
+      ctx.fillStyle = light
+        ? `rgba(${120 + v * 30},${110 + v * 25},${90 + v * 20},0.18)`
+        : `rgba(${10 + v * 20},${16 + v * 20},${28 + v * 25},0.22)`;
+      ctx.fillRect(f * cell + 2 + off * 4, r * cell + 2, cell - 4, cell - 4);
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillRect(f * cell + 2 + off * 4, r * cell + 2, cell - 4, 3);
+    }
+  }
+  for (let i = 0; i < 260; i++) {
+    ctx.fillStyle = `rgba(0,0,0,${Math.random() * 0.08})`;
+    ctx.fillRect(Math.random() * size, Math.random() * size, 2, 2);
+  }
+  ctx.strokeStyle = light ? '#8a7f68' : '#2c3644';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, size - 8, size - 8);
+  ctx.fillStyle = light ? '#453d2e' : '#e9e0c9';
+  ctx.font = `bold ${size * 0.4}px Georgia, serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,0.35)';
+  ctx.shadowBlur = 6;
+  ctx.fillText(name, size / 2, size * 0.44);
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = 0.7;
+  ctx.font = `bold ${size * 0.14}px Georgia, serif`;
+  ctx.fillText('MANNHEIM', size / 2, size * 0.74);
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return tex;
+}
+
+function makePavingTexture() {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#161d27';
+  ctx.fillRect(0, 0, size, size);
+  const cell = 64;
+  for (let r = 0; r < size / cell; r++) {
+    for (let f = 0; f < size / cell; f++) {
+      const v = Math.random();
+      ctx.fillStyle = `rgba(${30 + v * 14},${38 + v * 14},${50 + v * 16},1)`;
+      ctx.fillRect(f * cell + 2, r * cell + 2, cell - 4, cell - 4);
+      ctx.fillStyle = 'rgba(255,255,255,0.03)';
+      ctx.fillRect(f * cell + 2, r * cell + 2, cell - 4, 2);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(14, 14);
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return tex;
+}
+
+function makeSkylineTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0d1218';
+  ctx.fillRect(0, 0, 128, 256);
+  for (let y = 10; y < 246; y += 16) {
+    for (let x = 8; x < 120; x += 16) {
+      ctx.fillStyle = Math.random() < 0.35 ? '#c9a45a' : '#131a24';
+      ctx.fillRect(x, y, 10, 11);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function buildEnvironment() {
   scene.background = new THREE.Color(0x0d1218);
   scene.fog = new THREE.Fog(0x0d1218, 34, 78);
 
   const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(40, 48),
-    new THREE.MeshStandardMaterial({ color: 0x151c26, roughness: 1 })
+    new THREE.CircleGeometry(60, 48),
+    new THREE.MeshStandardMaterial({ map: makePavingTexture(), roughness: 0.95 })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.5;
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const grid = new THREE.GridHelper(80, 80, 0x1e2a38, 0x182130);
-  grid.position.y = -0.49;
-  scene.add(grid);
+  const skylineTex = makeSkylineTexture();
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI * 2 + 0.12;
+    const dist = 17 + (i % 5) * 2.2;
+    const w = 2.5 + (i * 7 % 4), h = 2.5 + (i * 13 % 6), d = 2.5 + (i * 5 % 3);
+    const b = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshStandardMaterial({ map: skylineTex, roughness: 0.9, emissive: 0xffffff, emissiveMap: skylineTex, emissiveIntensity: 0.55 })
+    );
+    b.position.set(Math.cos(a) * dist, -0.5 + h / 2, Math.sin(a) * dist);
+    scene.add(b);
+  }
 
   const frame = new THREE.Mesh(
-    new THREE.BoxGeometry(9.2, 0.5, 9.2),
-    new THREE.MeshStandardMaterial({ color: 0x4a3220, roughness: 0.6, metalness: 0.1 })
+    new RoundedBoxGeometry(9.4, 0.5, 9.4, 4, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0x4a3220, roughness: 0.5, metalness: 0.15 })
   );
   frame.position.y = -0.25;
   frame.receiveShadow = true;
@@ -84,7 +186,7 @@ function buildEnvironment() {
   const sun = new THREE.DirectionalLight(0xfff2dd, 2.4);
   sun.position.set(9, 16, 7);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.camera.left = -12;
   sun.shadow.camera.right = 12;
   sun.shadow.camera.top = 12;
@@ -109,16 +211,11 @@ function buildBoardTiles() {
       const i = r * 8 + f;
       const light = (r + f) % 2 === 0;
       const name = LETTERS[f] + (r + 1);
-      const topTex = makeTextTexture(name, {
-        bg: light ? '#e9e0c9' : '#3d4c5e',
-        fg: light ? '#4a4234' : '#e9e0c9',
-        sub: 'MANNHEIM',
-        subFg: light ? '#8a7f68' : '#9fb2c8',
-      });
-      const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.75 });
+      const topTex = makeStoneTileTexture(name, light);
+      const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.7 });
       const sideMat = light ? sideMatLight : sideMatDark;
       const tile = new THREE.Mesh(
-        new THREE.BoxGeometry(0.97, 0.35, 0.97),
+        new RoundedBoxGeometry(0.97, 0.35, 0.97, 3, 0.03),
         [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]
       );
       const p = tilePos(i);
@@ -128,11 +225,11 @@ function buildBoardTiles() {
       tile.userData.square = i;
       const b = SQUARE_BUILDINGS[name];
       tile.userData.label = b ? b.label : null;
-      const corner = ((f + r) % 2 === 0) ? 0.375 : -0.375;
+      const corner = ((f + r) % 2 === 0) ? 0.37 : -0.37;
       const replica = buildBuilding(b ? b.kind : 'city', i);
       const bb = new THREE.Box3().setFromObject(replica);
       const size = bb.getSize(new THREE.Vector3());
-      replica.scale.setScalar(0.19 / Math.max(size.x, size.z, 0.001));
+      replica.scale.setScalar(0.23 / Math.max(size.x, size.z, 0.001));
       replica.position.set(p.x + corner, BOARD_TOP, p.z + corner);
       scene.add(replica);
       scene.add(tile);
@@ -199,11 +296,11 @@ function buildLandmarks() {
 }
 
 const PROFILES = {
-  p: [[0.001,0],[0.20,0],[0.21,0.03],[0.13,0.08],[0.10,0.16],[0.14,0.20],[0.11,0.28],[0.07,0.32],[0.001,0.36]],
-  r: [[0.001,0],[0.22,0],[0.23,0.04],[0.15,0.09],[0.16,0.34],[0.23,0.38],[0.23,0.46],[0.17,0.46],[0.17,0.41],[0.001,0.41]],
-  b: [[0.001,0],[0.21,0],[0.22,0.04],[0.13,0.09],[0.11,0.22],[0.16,0.27],[0.13,0.34],[0.07,0.40],[0.10,0.44],[0.055,0.50],[0.001,0.54]],
-  q: [[0.001,0],[0.24,0],[0.25,0.04],[0.15,0.10],[0.12,0.26],[0.17,0.33],[0.14,0.42],[0.21,0.48],[0.21,0.53],[0.001,0.53]],
-  k: [[0.001,0],[0.25,0],[0.26,0.04],[0.16,0.10],[0.13,0.28],[0.18,0.36],[0.15,0.46],[0.22,0.52],[0.22,0.57],[0.001,0.57]],
+  p: [[0.001,0],[0.19,0],[0.215,0.02],[0.20,0.05],[0.13,0.09],[0.10,0.15],[0.105,0.19],[0.14,0.22],[0.115,0.28],[0.075,0.32],[0.06,0.35],[0.001,0.38]],
+  r: [[0.001,0],[0.21,0],[0.235,0.02],[0.225,0.05],[0.15,0.09],[0.155,0.30],[0.165,0.35],[0.235,0.38],[0.235,0.46],[0.175,0.46],[0.175,0.41],[0.001,0.41]],
+  b: [[0.001,0],[0.20,0],[0.225,0.02],[0.215,0.05],[0.135,0.09],[0.105,0.16],[0.11,0.22],[0.16,0.27],[0.135,0.33],[0.075,0.39],[0.105,0.43],[0.075,0.47],[0.05,0.51],[0.001,0.55]],
+  q: [[0.001,0],[0.235,0],[0.255,0.02],[0.245,0.05],[0.155,0.10],[0.12,0.20],[0.125,0.28],[0.175,0.34],[0.145,0.42],[0.215,0.48],[0.215,0.54],[0.001,0.54]],
+  k: [[0.001,0],[0.245,0],[0.265,0.02],[0.255,0.05],[0.165,0.10],[0.13,0.22],[0.135,0.30],[0.185,0.37],[0.15,0.46],[0.225,0.52],[0.225,0.58],[0.001,0.58]],
 };
 
 function knightGeometry() {
@@ -234,7 +331,7 @@ function pieceGeometry(type) {
   if (type === 'n') {
     g = knightGeometry();
   } else {
-    g = new THREE.LatheGeometry(PROFILES[type].map(p => new THREE.Vector2(p[0], p[1])), 28);
+    g = new THREE.LatheGeometry(PROFILES[type].map(p => new THREE.Vector2(p[0], p[1])), 48);
   }
   g.computeBoundingBox();
   const h = g.boundingBox.max.y - g.boundingBox.min.y;
@@ -259,6 +356,12 @@ function makePieceMesh(type, color) {
   body.castShadow = true;
   body.receiveShadow = true;
   group.add(body);
+  const baseR = { p: 0.30, r: 0.33, b: 0.31, q: 0.36, k: 0.37, n: 0.30 }[type];
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(baseR, 0.028, 12, 40), mat);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.028;
+  ring.castShadow = true;
+  group.add(ring);
   if (type === 'p') {
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.085, 18, 14), mat);
     head.position.y = 0.42;
@@ -560,6 +663,12 @@ function init() {
   rebuildPieces();
   updateStatus();
 
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.65, 0.82);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+
   renderer.domElement.addEventListener('pointerdown', onPointerDown);
   renderer.domElement.addEventListener('pointermove', (ev) => {
     const rect = renderer.domElement.getBoundingClientRect();
@@ -573,6 +682,7 @@ function init() {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
+    composer.setSize(innerWidth, innerHeight);
   });
 
   const tileInfo = document.getElementById('tileinfo');
@@ -600,7 +710,7 @@ function init() {
       tw.mesh.position.copy(tw.to);
       return false;
     });
-    renderer.render(scene, camera);
+    composer.render();
   });
 }
 
