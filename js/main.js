@@ -129,6 +129,32 @@ function makePavingTexture() {
   return tex;
 }
 
+function makeStreetTexture() {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#20262e';
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},${Math.random() * 0.06})`;
+    ctx.fillRect(Math.random() * size, Math.random() * size, 2, 2);
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillRect(0, 0, 10, size);
+  ctx.fillRect(0, 0, size, 10);
+  ctx.fillStyle = '#d8d2b8';
+  for (let y = 22; y < size; y += 44) {
+    ctx.fillRect(3, y, 4, 24);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 8);
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return tex;
+}
+
 function makeSkylineTexture() {
   const c = document.createElement('canvas');
   c.width = 128; c.height = 256;
@@ -181,6 +207,15 @@ function buildEnvironment() {
   frame.castShadow = true;
   scene.add(frame);
 
+  const street = new THREE.Mesh(
+    new THREE.PlaneGeometry(8, 8),
+    new THREE.MeshStandardMaterial({ map: makeStreetTexture(), roughness: 0.95 })
+  );
+  street.rotation.x = -Math.PI / 2;
+  street.position.y = 0.005;
+  street.receiveShadow = true;
+  scene.add(street);
+
   const hemi = new THREE.HemisphereLight(0xbfd4ff, 0x2a2118, 0.85);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff2dd, 2.4);
@@ -215,7 +250,7 @@ function buildBoardTiles() {
       const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.7 });
       const sideMat = light ? sideMatLight : sideMatDark;
       const tile = new THREE.Mesh(
-        new RoundedBoxGeometry(0.97, 0.35, 0.97, 3, 0.03),
+        new RoundedBoxGeometry(0.88, 0.35, 0.88, 3, 0.03),
         [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]
       );
       const p = tilePos(i);
